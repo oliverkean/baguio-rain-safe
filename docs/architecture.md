@@ -26,7 +26,7 @@ Owns business types and pure rules. Risk scoring belongs here. React, browser AP
 
 `src/data`
 
-Owns local seed data used by the prototype. Data here should be easy to replace with Supabase reads later.
+Owns bundled sample records used when external services are unavailable. Data here should be easy to replace with Supabase reads later.
 
 `src/services`
 

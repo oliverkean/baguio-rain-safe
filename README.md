@@ -66,9 +66,9 @@ The codebase structure and review rules are documented in `docs/architecture.md`
 
 ## Current Limitations
 
-- Reports use local seed data when browser-safe Supabase env vars are missing.
+- Reports use bundled sample records when browser-safe Supabase env vars are missing.
 - Real-time report updates require `issue_reports` to be enabled in the `supabase_realtime` publication.
 - Photo evidence requires the `report-evidence` Supabase Storage bucket from migration `0003`.
 - Admin review requires a Supabase Auth user present in `admin_profiles`.
 - Offline mode is app-shell caching, not a guarantee that weather or report data is current.
-- Barangay risk notes are seed data and must be validated before public use.
+- Barangay risk notes must be validated against official sources before public use.

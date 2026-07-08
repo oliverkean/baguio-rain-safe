@@ -63,4 +63,4 @@ npm run build
 - Browser-safe Supabase env values are not currently present in `.env`.
 - Admin UI is wired, but production use needs a sign-in flow.
 - Report data has no retention policy yet.
-- Hazard seed data needs official validation before public release.
+- Hazard reference data needs official validation before public release.

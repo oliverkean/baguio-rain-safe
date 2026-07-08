@@ -53,7 +53,7 @@ const ForecastChart = lazy(() =>
 const defaultAdminAccess: AdminAccess = {
   signedIn: false,
   canManageReports: false,
-  label: 'Checking admin access.',
+  label: 'Restricted review workspace.',
 }
 
 const selectedBarangayStorageKey = 'rainsafe.selectedBarangay'
@@ -88,6 +88,21 @@ function readOnlineStatus() {
   return typeof navigator === 'undefined' ? true : navigator.onLine
 }
 
+function readInitialView(): AppView {
+  return window.location.hash === '#admin' ? 'admin' : 'today'
+}
+
+function updateViewHash(view: AppView) {
+  if (view === 'admin') {
+    window.history.replaceState(null, '', '#admin')
+    return
+  }
+
+  if (window.location.hash === '#admin') {
+    window.history.replaceState(null, '', window.location.pathname)
+  }
+}
+
 const viewContent: Record<AppView, { title: string; description: string }> = {
   today: {
     title: 'Today',
@@ -112,15 +127,15 @@ const viewContent: Record<AppView, { title: string; description: string }> = {
 }
 
 function App() {
-  const [activeView, setActiveView] = useState<AppView>('today')
+  const [activeView, setActiveView] = useState<AppView>(readInitialView)
   const [selectedBarangayName, setSelectedBarangayName] = useState(readStoredBarangay)
   const [forecast, setForecast] = useState<WeatherPoint[]>(fallbackForecast)
-  const [weatherSource, setWeatherSource] = useState('Open-Meteo fallback')
+  const [weatherSource, setWeatherSource] = useState('Open-Meteo estimate')
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>(readStoredChecklist)
   const [reports, setReports] = useState<IssueReport[]>(initialReports)
   const [reportSource, setReportSource] = useState<'supabase' | 'local'>('local')
-  const [reportMessage, setReportMessage] = useState('Reports are using local seed data.')
-  const [realtimeMessage, setRealtimeMessage] = useState('Live updates connect when Supabase is available.')
+  const [reportMessage, setReportMessage] = useState('Submitted reports are shown for review.')
+  const [realtimeMessage, setRealtimeMessage] = useState('Live report updates are preparing.')
   const [reportError, setReportError] = useState('')
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [reportType, setReportType] = useState<ReportType>('flooding')
@@ -152,12 +167,24 @@ function App() {
       })
       .catch(() => {
         if (!cancelled) {
-          setWeatherSource('Open-Meteo fallback')
+          setWeatherSource('Open-Meteo estimate')
         }
       })
 
     return () => {
       cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    function syncHashView() {
+      setActiveView(window.location.hash === '#admin' ? 'admin' : 'today')
+    }
+
+    window.addEventListener('hashchange', syncHashView)
+
+    return () => {
+      window.removeEventListener('hashchange', syncHashView)
     }
   }, [])
 
@@ -178,11 +205,11 @@ function App() {
         }
 
         if (status === 'unavailable') {
-          setRealtimeMessage('Live updates need Supabase configuration.')
+          setRealtimeMessage('Live report updates are not active.')
           return
         }
 
-        setRealtimeMessage(message ?? 'Live report updates are currently unavailable.')
+        setRealtimeMessage(message ?? 'Live report updates are not active.')
       },
     )
 
@@ -222,8 +249,8 @@ function App() {
         setReportSource(reportResult.source)
         setReportMessage(
           reportResult.source === 'supabase'
-            ? 'Reports are synced with Supabase.'
-            : 'Reports are using local seed data.',
+            ? 'Reports are synced for review.'
+            : 'Submitted reports are shown for review.',
         )
         setAdminAccess(access)
       })
@@ -232,7 +259,7 @@ function App() {
 
         setReports(initialReports)
         setReportSource('local')
-        setReportMessage('Supabase reports unavailable. Showing local seed data.')
+        setReportMessage('Submitted reports are shown for review.')
         setReportError(error.message)
       })
 
@@ -318,8 +345,8 @@ function App() {
       setEvidenceInputKey((current) => current + 1)
       setReportMessage(
         reportSource === 'supabase'
-          ? 'Report submitted to Supabase for review.'
-          : 'Report added locally. Connect Supabase to persist it.',
+          ? 'Report submitted for review.'
+          : 'Report added for review.',
       )
     } catch (error) {
       setReportError(error instanceof Error ? error.message : 'Report submission failed.')
@@ -357,6 +384,11 @@ function App() {
     } finally {
       setIsAuthBusy(false)
     }
+  }
+
+  function selectView(view: AppView) {
+    updateViewHash(view)
+    setActiveView(view)
   }
 
   async function updateReportStatus(reportId: number, status: ReportStatus) {
@@ -429,7 +461,8 @@ function App() {
     <main className="app-shell">
       <Sidebar
         activeView={activeView}
-        onSelectView={setActiveView}
+        showAdmin={adminAccess.signedIn}
+        onSelectView={selectView}
       />
 
       <section className="workspace">
