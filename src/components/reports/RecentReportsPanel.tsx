@@ -4,15 +4,17 @@ import { getReportIcon } from './reportOptions'
 
 type RecentReportsPanelProps = {
   reports: IssueReport[]
+  realtimeMessage: string
 }
 
-export function RecentReportsPanel({ reports }: RecentReportsPanelProps) {
+export function RecentReportsPanel({ reports, realtimeMessage }: RecentReportsPanelProps) {
   return (
     <article className="panel recent-reports-panel">
       <div className="section-heading compact">
         <div>
           <h2>Recent Reports</h2>
           <p>Latest submitted hazards and review status.</p>
+          <span className="realtime-status">{realtimeMessage}</span>
         </div>
       </div>
 
@@ -30,7 +32,13 @@ export function RecentReportsPanel({ reports }: RecentReportsPanelProps) {
                 <span>
                   {report.area} at {report.reportedAt}
                 </span>
+                <span className="source-label">{report.source}</span>
                 <p>{report.description}</p>
+                {report.evidenceUrl ? (
+                  <a className="evidence-link" href={report.evidenceUrl} target="_blank" rel="noreferrer">
+                    View photo evidence
+                  </a>
+                ) : null}
               </div>
               <span className={statusClass(report.status)}>{report.status}</span>
             </div>

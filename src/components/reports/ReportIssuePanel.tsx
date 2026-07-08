@@ -1,4 +1,4 @@
-import { FileWarning } from 'lucide-react'
+import { FileImage, FileWarning, X } from 'lucide-react'
 import type { FormEvent } from 'react'
 import type { Barangay, ReportType } from '../../domain/types'
 import { reportOptions } from './reportOptions'
@@ -8,9 +8,13 @@ type ReportIssuePanelProps = {
   reportType: ReportType
   reportArea: string
   reportDescription: string
+  evidenceName: string
+  evidenceMessage: string
+  evidenceInputKey: number
   onSelectType: (type: ReportType) => void
   onSelectArea: (area: string) => void
   onChangeDescription: (description: string) => void
+  onSelectEvidence: (file: File | null) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   message: string
   error: string
@@ -22,9 +26,13 @@ export function ReportIssuePanel({
   reportType,
   reportArea,
   reportDescription,
+  evidenceName,
+  evidenceMessage,
+  evidenceInputKey,
   onSelectType,
   onSelectArea,
   onChangeDescription,
+  onSelectEvidence,
   onSubmit,
   message,
   error,
@@ -77,6 +85,26 @@ export function ReportIssuePanel({
               maxLength={180}
             />
           </label>
+        </div>
+        <div className="evidence-field">
+          <label>
+            <span>Photo evidence</span>
+            <input
+              key={evidenceInputKey}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(event) => onSelectEvidence(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          <div className="evidence-summary">
+            <FileImage size={17} aria-hidden="true" />
+            <span>{evidenceName || evidenceMessage}</span>
+            {evidenceName ? (
+              <button type="button" onClick={() => onSelectEvidence(null)} aria-label="Remove photo evidence">
+                <X size={15} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
         {error ? <p className="form-message error-message">{error}</p> : null}
         {!error ? <p className="form-message">{message}</p> : null}

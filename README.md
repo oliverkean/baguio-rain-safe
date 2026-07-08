@@ -8,6 +8,10 @@ Baguio RainSafe is a rain, landslide, and road-risk preparedness prototype for B
 - Barangay risk notes for location-aware preparedness
 - Emergency checklist with local UI state
 - Issue reporting for road and rain hazards
+- Optional photo evidence for submitted reports
+- Real-time report updates through Supabase Realtime
+- Admin sign-in for protected review actions
+- Offline app-shell caching after first visit
 - Admin review states for pending, verified, and resolved reports
 - Leaflet map with report, road-risk, and safe-place pins
 
@@ -18,7 +22,7 @@ Baguio RainSafe is a rain, landslide, and road-risk preparedness prototype for B
 - Recharts
 - Leaflet and OpenStreetMap
 - Lucide React icons
-- Supabase client scaffold
+- Supabase client with report persistence, storage, auth, and realtime updates
 - Drizzle ORM schema
 - Google Fonts through `src/index.css`
 
@@ -42,7 +46,7 @@ npm run db:generate
 npm run db:migrate
 ```
 
-The Supabase SQL migration lives in `supabase/migrations/0001_initial_rainsafe.sql`. It creates report tables, admin profiles, grants, and row level security policies. Apply it through the Supabase SQL editor or your Supabase CLI workflow.
+The Supabase SQL migrations live in `supabase/migrations`. They create report tables, admin profiles, storage bucket policies, grants, row level security policies, and the realtime publication entry for `issue_reports`. Apply them through the Supabase SQL editor or your Supabase CLI workflow.
 
 Do not use `drizzle-kit push` against the Supabase database after RLS policies are applied. Drizzle schema sync can remove policies that are managed by SQL.
 
@@ -62,6 +66,9 @@ The codebase structure and review rules are documented in `docs/architecture.md`
 
 ## Current Limitations
 
-- Reports are stored in local React state until Supabase persistence is wired.
-- Admin review does not enforce authentication or roles yet.
+- Reports use local seed data when browser-safe Supabase env vars are missing.
+- Real-time report updates require `issue_reports` to be enabled in the `supabase_realtime` publication.
+- Photo evidence requires the `report-evidence` Supabase Storage bucket from migration `0003`.
+- Admin review requires a Supabase Auth user present in `admin_profiles`.
+- Offline mode is app-shell caching, not a guarantee that weather or report data is current.
 - Barangay risk notes are seed data and must be validated before public use.

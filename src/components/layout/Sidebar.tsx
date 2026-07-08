@@ -26,12 +26,11 @@ const adminNavItem: NavItem = { label: 'Admin', view: 'admin', icon: Landmark }
 
 type AppNavigationProps = {
   activeView: AppView
-  canManageReports: boolean
   onSelectView: (view: AppView) => void
 }
 
-export function Sidebar({ activeView, canManageReports, onSelectView }: AppNavigationProps) {
-  const navItems = canManageReports ? [...publicNavItems, adminNavItem] : publicNavItems
+export function Sidebar({ activeView, onSelectView }: AppNavigationProps) {
+  const navItems = [...publicNavItems, adminNavItem]
 
   return (
     <>

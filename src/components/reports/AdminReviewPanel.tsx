@@ -43,6 +43,11 @@ export function AdminReviewPanel({
                   {report.area} at {report.reportedAt}
                 </span>
                 <p>{report.description}</p>
+                {report.evidenceUrl ? (
+                  <a className="evidence-link" href={report.evidenceUrl} target="_blank" rel="noreferrer">
+                    View photo evidence
+                  </a>
+                ) : null}
               </div>
               <select
                 className={statusClass(report.status)}

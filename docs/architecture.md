@@ -34,6 +34,8 @@ Owns external boundaries such as Open-Meteo and Supabase clients. Components sho
 
 Repository modules live here when browser-safe data access is required. They should return domain types and hide Supabase row shape from components.
 
+Realtime subscriptions also belong here. React components should consume domain-level changes such as report upserts or deletes, not raw Supabase payloads.
+
 `src/db`
 
 Owns Drizzle schema and database-facing contracts. Keep schema changes explicit and review RLS implications before using them in production.
@@ -66,7 +68,10 @@ Owns UI components grouped by feature. Components should receive typed inputs an
 - Do not hardcode service keys in frontend code.
 - Do not read `DATABASE_URL` or `DIRECT_URL` from React components or any browser-executed module.
 - Reports need row level security before real public submission.
+- Realtime report updates require `issue_reports` in the `supabase_realtime` publication and must still rely on RLS for readable rows.
+- Report evidence uploads belong in repository/service code. UI components may pass a `File`, but they must not initialize Supabase Storage clients or build storage paths.
 - Admin status changes need authentication and role checks before production use.
+- Admin sign-in UI may expose the route, but status updates must stay protected by Supabase Auth and RLS.
 - Barangay hazard notes should be reviewed against official local sources before public launch.
 
 ## Testing Rules

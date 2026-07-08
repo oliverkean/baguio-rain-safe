@@ -6,6 +6,11 @@ export type AdminAccess = {
   label: string
 }
 
+export type AdminCredentials = {
+  email: string
+  password: string
+}
+
 export async function getAdminAccess(): Promise<AdminAccess> {
   if (!supabase) {
     return {
@@ -44,4 +49,37 @@ export async function getAdminAccess(): Promise<AdminAccess> {
     canManageReports: true,
     label: 'Admin review enabled.',
   }
+}
+
+export async function signInAdmin(credentials: AdminCredentials): Promise<AdminAccess> {
+  if (!supabase) {
+    return {
+      signedIn: false,
+      canManageReports: false,
+      label: 'Connect Supabase before signing in.',
+    }
+  }
+
+  const { error } = await supabase.auth.signInWithPassword({
+    email: credentials.email,
+    password: credentials.password,
+  })
+
+  if (error) {
+    return {
+      signedIn: false,
+      canManageReports: false,
+      label: error.message,
+    }
+  }
+
+  return getAdminAccess()
+}
+
+export async function signOutAdmin(): Promise<AdminAccess> {
+  if (supabase) {
+    await supabase.auth.signOut()
+  }
+
+  return getAdminAccess()
 }

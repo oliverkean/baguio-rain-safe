@@ -37,6 +37,7 @@ export const issueReports = pgTable('issue_reports', {
   area: text('area').notNull(),
   status: reportStatus('status').notNull().default('Pending'),
   description: text('description').notNull(),
+  evidenceUrl: text('evidence_url'),
   latitude: doublePrecision('latitude').notNull(),
   longitude: doublePrecision('longitude').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

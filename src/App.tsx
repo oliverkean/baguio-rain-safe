@@ -1,25 +1,41 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { AdminAccessPanel } from './components/admin/AdminAccessPanel'
+import { ActionPlanPanel } from './components/advisories/ActionPlanPanel'
+import { AdvisoryPanel } from './components/advisories/AdvisoryPanel'
 import { BarangayRiskPanel } from './components/barangay/BarangayRiskPanel'
 import { SummaryGrid } from './components/dashboard/SummaryGrid'
 import { EmergencyChecklist } from './components/checklist/EmergencyChecklist'
+import { EmergencyActionsPanel } from './components/emergency/EmergencyActionsPanel'
 import { Sidebar } from './components/layout/Sidebar'
+import { LocationPanel } from './components/location/LocationPanel'
 import { AdminReviewPanel } from './components/reports/AdminReviewPanel'
 import { RecentReportsPanel } from './components/reports/RecentReportsPanel'
 import { ReportIssuePanel } from './components/reports/ReportIssuePanel'
 import { riskClass } from './components/ui/status'
+import { advisories } from './data/advisories'
 import { barangays } from './data/baguio'
 import { checklistItems } from './data/checklist'
+import { emergencyContacts } from './data/emergencyContacts'
 import { initialReports } from './data/reports'
+import { findNearestBarangay } from './domain/geo'
 import type { AppView } from './domain/navigation'
-import { sortReportsNewestFirst, validateReportDraft } from './domain/reports'
+import { getActionRecommendations } from './domain/recommendations'
+import {
+  removeReport,
+  sortReportsNewestFirst,
+  upsertReport,
+  validateReportDraft,
+  validateReportEvidence,
+} from './domain/reports'
 import { calculateWeatherRisk, combineRisk } from './domain/risk'
-import type { IssueReport, ReportStatus, ReportType, WeatherPoint } from './domain/types'
-import { getAdminAccess } from './services/auth'
+import type { Coordinates, IssueReport, ReportStatus, ReportType, WeatherPoint } from './domain/types'
+import { getAdminAccess, signInAdmin, signOutAdmin } from './services/auth'
 import type { AdminAccess } from './services/auth'
 import {
   createIssueReport,
   loadIssueReports,
+  subscribeToIssueReports,
   updateIssueReportStatus,
 } from './services/reportRepository'
 import { fallbackForecast, fetchBaguioForecast } from './services/weather'
@@ -38,6 +54,38 @@ const defaultAdminAccess: AdminAccess = {
   signedIn: false,
   canManageReports: false,
   label: 'Checking admin access.',
+}
+
+const selectedBarangayStorageKey = 'rainsafe.selectedBarangay'
+const checklistStorageKey = 'rainsafe.checklist'
+const defaultCheckedItems: Record<string, boolean> = {
+  umbrella: true,
+  powerbank: false,
+  water: true,
+  documents: false,
+  contacts: true,
+}
+
+function readStoredBarangay() {
+  const stored = localStorage.getItem(selectedBarangayStorageKey)
+
+  return barangays.some((item) => item.name === stored) ? stored ?? barangays[0].name : barangays[0].name
+}
+
+function readStoredChecklist() {
+  const stored = localStorage.getItem(checklistStorageKey)
+
+  if (!stored) return defaultCheckedItems
+
+  try {
+    return { ...defaultCheckedItems, ...JSON.parse(stored) }
+  } catch {
+    return defaultCheckedItems
+  }
+}
+
+function readOnlineStatus() {
+  return typeof navigator === 'undefined' ? true : navigator.onLine
 }
 
 const viewContent: Record<AppView, { title: string; description: string }> = {
@@ -65,25 +113,32 @@ const viewContent: Record<AppView, { title: string; description: string }> = {
 
 function App() {
   const [activeView, setActiveView] = useState<AppView>('today')
-  const [selectedBarangayName, setSelectedBarangayName] = useState(barangays[0].name)
+  const [selectedBarangayName, setSelectedBarangayName] = useState(readStoredBarangay)
   const [forecast, setForecast] = useState<WeatherPoint[]>(fallbackForecast)
   const [weatherSource, setWeatherSource] = useState('Open-Meteo fallback')
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({
-    umbrella: true,
-    powerbank: false,
-    water: true,
-    documents: false,
-    contacts: true,
-  })
+  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>(readStoredChecklist)
   const [reports, setReports] = useState<IssueReport[]>(initialReports)
   const [reportSource, setReportSource] = useState<'supabase' | 'local'>('local')
   const [reportMessage, setReportMessage] = useState('Reports are using local seed data.')
+  const [realtimeMessage, setRealtimeMessage] = useState('Live updates connect when Supabase is available.')
   const [reportError, setReportError] = useState('')
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [reportType, setReportType] = useState<ReportType>('flooding')
   const [reportArea, setReportArea] = useState(barangays[0].name)
   const [reportDescription, setReportDescription] = useState('')
+  const [reportEvidence, setReportEvidence] = useState<File | null>(null)
+  const [evidenceMessage, setEvidenceMessage] = useState(
+    'Optional photo evidence can help admins verify reports.',
+  )
+  const [evidenceInputKey, setEvidenceInputKey] = useState(0)
   const [adminAccess, setAdminAccess] = useState<AdminAccess>(defaultAdminAccess)
+  const [adminEmail, setAdminEmail] = useState('')
+  const [adminPassword, setAdminPassword] = useState('')
+  const [isAuthBusy, setIsAuthBusy] = useState(false)
+  const [locationMessage, setLocationMessage] = useState('Selected manually. Use location for nearby risk.')
+  const [lastKnownCoordinates, setLastKnownCoordinates] = useState<Coordinates | null>(null)
+  const [quickActionMessage, setQuickActionMessage] = useState('Share your area when asking for help.')
+  const [isOnline, setIsOnline] = useState(readOnlineStatus)
 
   useEffect(() => {
     let cancelled = false
@@ -107,10 +162,54 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (activeView === 'admin' && !adminAccess.canManageReports) {
-      setActiveView('today')
+    const unsubscribe = subscribeToIssueReports(
+      (change) => {
+        setReportSource('supabase')
+        setReports((current) =>
+          change.type === 'upsert'
+            ? upsertReport(current, change.report)
+            : removeReport(current, change.reportId),
+        )
+      },
+      (status, message) => {
+        if (status === 'connected') {
+          setRealtimeMessage('Live report updates are connected.')
+          return
+        }
+
+        if (status === 'unavailable') {
+          setRealtimeMessage('Live updates need Supabase configuration.')
+          return
+        }
+
+        setRealtimeMessage(message ?? 'Live report updates are currently unavailable.')
+      },
+    )
+
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    localStorage.setItem(selectedBarangayStorageKey, selectedBarangayName)
+  }, [selectedBarangayName])
+
+  useEffect(() => {
+    localStorage.setItem(checklistStorageKey, JSON.stringify(checkedItems))
+  }, [checkedItems])
+
+  useEffect(() => {
+    function syncOnlineStatus() {
+      setIsOnline(navigator.onLine)
     }
-  }, [activeView, adminAccess.canManageReports])
+
+    window.addEventListener('online', syncOnlineStatus)
+    window.addEventListener('offline', syncOnlineStatus)
+
+    return () => {
+      window.removeEventListener('online', syncOnlineStatus)
+      window.removeEventListener('offline', syncOnlineStatus)
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -148,6 +247,10 @@ function App() {
   )
   const weatherRisk = calculateWeatherRisk(forecast)
   const overallRisk = combineRisk(weatherRisk, selectedBarangay.risk)
+  const actionRecommendations = useMemo(
+    () => getActionRecommendations(overallRisk, selectedBarangay, forecast),
+    [forecast, overallRisk, selectedBarangay],
+  )
   const activeContent = viewContent[activeView]
 
   function toggleChecklistItem(itemId: string, checked: boolean) {
@@ -155,6 +258,17 @@ function App() {
       ...current,
       [itemId]: checked,
     }))
+  }
+
+  function selectEvidence(file: File | null) {
+    const validation = validateReportEvidence(file)
+
+    setReportEvidence(validation.valid ? file : null)
+    setEvidenceMessage(validation.message)
+
+    if (!file || !validation.valid) {
+      setEvidenceInputKey((current) => current + 1)
+    }
   }
 
   async function submitReport(event: FormEvent<HTMLFormElement>) {
@@ -174,6 +288,13 @@ function App() {
       return
     }
 
+    const evidenceValidation = validateReportEvidence(reportEvidence)
+
+    if (!evidenceValidation.valid) {
+      setReportError(evidenceValidation.message)
+      return
+    }
+
     const nextId = reports.length > 0 ? Math.max(...reports.map((report) => report.id)) + 1 : 1
     setIsSubmittingReport(true)
     setReportError('')
@@ -185,12 +306,16 @@ function App() {
           area: reportArea,
           description: validation.description,
           coordinates: validation.coordinates,
+          evidenceFile: reportEvidence,
         },
         nextId,
       )
 
-      setReports((current) => sortReportsNewestFirst([newReport, ...current]))
+      setReports((current) => upsertReport(current, newReport))
       setReportDescription('')
+      setReportEvidence(null)
+      setEvidenceMessage('Optional photo evidence can help admins verify reports.')
+      setEvidenceInputKey((current) => current + 1)
       setReportMessage(
         reportSource === 'supabase'
           ? 'Report submitted to Supabase for review.'
@@ -200,6 +325,37 @@ function App() {
       setReportError(error instanceof Error ? error.message : 'Report submission failed.')
     } finally {
       setIsSubmittingReport(false)
+    }
+  }
+
+  async function submitAdminSignIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setIsAuthBusy(true)
+
+    try {
+      const access = await signInAdmin({
+        email: adminEmail.trim(),
+        password: adminPassword,
+      })
+
+      setAdminAccess(access)
+      setAdminPassword('')
+    } finally {
+      setIsAuthBusy(false)
+    }
+  }
+
+  async function submitAdminSignOut() {
+    setIsAuthBusy(true)
+
+    try {
+      const access = await signOutAdmin()
+
+      setAdminAccess(access)
+      setAdminEmail('')
+      setAdminPassword('')
+    } finally {
+      setIsAuthBusy(false)
     }
   }
 
@@ -225,11 +381,54 @@ function App() {
     }
   }
 
+  function useCurrentLocation() {
+    if (!navigator.geolocation) {
+      setLocationMessage('Location is not available in this browser.')
+      return
+    }
+
+    setLocationMessage('Checking nearby barangay.')
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const coordinates: Coordinates = [position.coords.latitude, position.coords.longitude]
+        const nearest = findNearestBarangay(coordinates, barangays)
+
+        setLastKnownCoordinates(coordinates)
+        setSelectedBarangayName(nearest.name)
+        setReportArea(nearest.name)
+        setLocationMessage(`Nearest configured barangay is ${nearest.name}.`)
+      },
+      () => {
+        setLocationMessage('Location permission was not granted. Barangay stays manual.')
+      },
+      { enableHighAccuracy: false, timeout: 8000 },
+    )
+  }
+
+  async function shareLocation() {
+    const message = lastKnownCoordinates
+      ? `I am near ${selectedBarangay.name}. Coordinates: ${lastKnownCoordinates[0].toFixed(5)}, ${lastKnownCoordinates[1].toFixed(5)}.`
+      : `I am in ${selectedBarangay.name}. Please check on me.`
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Baguio RainSafe location', text: message })
+        setQuickActionMessage('Location message shared.')
+        return
+      }
+
+      await navigator.clipboard?.writeText(message)
+      setQuickActionMessage('Location message copied.')
+    } catch {
+      setQuickActionMessage('Location sharing was cancelled or unavailable.')
+    }
+  }
+
   return (
     <main className="app-shell">
       <Sidebar
         activeView={activeView}
-        canManageReports={adminAccess.canManageReports}
         onSelectView={setActiveView}
       />
 
@@ -238,6 +437,11 @@ function App() {
           <div>
             <h1>{activeContent.title}</h1>
             <p>{activeContent.description}</p>
+            {!isOnline ? (
+              <span className="offline-status">
+                Offline mode. Showing last available dashboard data.
+              </span>
+            ) : null}
           </div>
           <div className={riskClass(overallRisk)}>
             <span>{overallRisk}</span>
@@ -247,6 +451,12 @@ function App() {
 
         {activeView === 'today' ? (
           <>
+            <LocationPanel
+              selectedBarangay={selectedBarangay}
+              locationMessage={locationMessage}
+              onUseCurrentLocation={useCurrentLocation}
+            />
+            <ActionPlanPanel actions={actionRecommendations} />
             <SummaryGrid
               forecast={forecast}
               weatherRisk={weatherRisk}
@@ -264,6 +474,7 @@ function App() {
                 onSelectBarangay={setSelectedBarangayName}
               />
             </section>
+            <AdvisoryPanel advisories={advisories} />
             <div className="mobile-only-section">
               <EmergencyChecklist
                 items={checklistItems}
@@ -286,6 +497,12 @@ function App() {
               selectedBarangay={selectedBarangay}
               onSelectBarangay={setSelectedBarangayName}
             />
+            <EmergencyActionsPanel
+              contacts={emergencyContacts}
+              selectedArea={selectedBarangay.name}
+              message={quickActionMessage}
+              onShareLocation={shareLocation}
+            />
           </section>
         ) : null}
 
@@ -296,15 +513,19 @@ function App() {
               reportType={reportType}
               reportArea={reportArea}
               reportDescription={reportDescription}
+              evidenceName={reportEvidence?.name ?? ''}
+              evidenceMessage={evidenceMessage}
+              evidenceInputKey={evidenceInputKey}
               onSelectType={setReportType}
               onSelectArea={setReportArea}
               onChangeDescription={setReportDescription}
+              onSelectEvidence={selectEvidence}
               onSubmit={submitReport}
               message={reportMessage}
               error={reportError}
               isSubmitting={isSubmittingReport}
             />
-            <RecentReportsPanel reports={reports} />
+            <RecentReportsPanel reports={reports} realtimeMessage={realtimeMessage} />
           </section>
         ) : null}
 
@@ -315,7 +536,19 @@ function App() {
         ) : null}
 
         {activeView === 'admin' ? (
-          <section className="view-grid narrow-view">
+          <section className="admin-grid">
+            <AdminAccessPanel
+              signedIn={adminAccess.signedIn}
+              canManageReports={adminAccess.canManageReports}
+              email={adminEmail}
+              password={adminPassword}
+              message={adminAccess.label}
+              isBusy={isAuthBusy}
+              onChangeEmail={setAdminEmail}
+              onChangePassword={setAdminPassword}
+              onSignIn={submitAdminSignIn}
+              onSignOut={submitAdminSignOut}
+            />
             <AdminReviewPanel
               reports={reports}
               adminAccessLabel={adminAccess.label}

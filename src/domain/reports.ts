@@ -25,6 +25,19 @@ export type ReportValidationResult =
   | { valid: true; description: string; coordinates: Coordinates }
   | { valid: false; message: string }
 
+export type ReportEvidenceCandidate = {
+  name: string
+  size: number
+  type: string
+}
+
+export type ReportEvidenceValidationResult =
+  | { valid: true; message: string }
+  | { valid: false; message: string }
+
+const maxEvidenceSize = 4 * 1024 * 1024
+const allowedEvidenceTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
 export function validateReportDraft(
   draft: ReportDraft,
   areaOptions: ReportAreaOption[],
@@ -59,6 +72,37 @@ export function isReportStatus(value: string): value is ReportStatus {
   return reportStatuses.includes(value as ReportStatus)
 }
 
+export function validateReportEvidence(
+  evidence: ReportEvidenceCandidate | null,
+): ReportEvidenceValidationResult {
+  if (!evidence) {
+    return { valid: true, message: 'Optional photo evidence can help admins verify reports.' }
+  }
+
+  if (!allowedEvidenceTypes.has(evidence.type)) {
+    return { valid: false, message: 'Use a JPG, PNG, or WebP image.' }
+  }
+
+  if (evidence.size > maxEvidenceSize) {
+    return { valid: false, message: 'Keep photo evidence under 4 MB.' }
+  }
+
+  return { valid: true, message: `${evidence.name} attached.` }
+}
+
 export function sortReportsNewestFirst(reports: IssueReport[]) {
   return [...reports].sort((left, right) => right.id - left.id)
+}
+
+export function upsertReport(reports: IssueReport[], nextReport: IssueReport) {
+  const existingReport = reports.some((report) => report.id === nextReport.id)
+  const nextReports = existingReport
+    ? reports.map((report) => (report.id === nextReport.id ? nextReport : report))
+    : [nextReport, ...reports]
+
+  return sortReportsNewestFirst(nextReports)
+}
+
+export function removeReport(reports: IssueReport[], reportId: number) {
+  return reports.filter((report) => report.id !== reportId)
 }
