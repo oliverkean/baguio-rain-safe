@@ -53,7 +53,7 @@ export function AdminAccessPanel({
               autoComplete="email"
               value={email}
               onChange={(event) => onChangeEmail(event.target.value)}
-              placeholder="admin@example.com"
+              placeholder="Email address"
             />
           </label>
           <label>
@@ -63,7 +63,7 @@ export function AdminAccessPanel({
               autoComplete="current-password"
               value={password}
               onChange={(event) => onChangePassword(event.target.value)}
-              placeholder="Password"
+              placeholder="Enter password"
             />
           </label>
           <button className="submit-button" type="submit" disabled={isBusy}>

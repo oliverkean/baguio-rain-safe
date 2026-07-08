@@ -16,7 +16,7 @@ export async function getAdminAccess(): Promise<AdminAccess> {
     return {
       signedIn: false,
       canManageReports: false,
-      label: 'Local mode. Connect Supabase Auth for admin review.',
+      label: 'Restricted review workspace.',
     }
   }
 
@@ -26,7 +26,7 @@ export async function getAdminAccess(): Promise<AdminAccess> {
     return {
       signedIn: false,
       canManageReports: false,
-      label: 'Sign in with an admin account to update reports.',
+      label: 'Sign in to review submitted reports.',
     }
   }
 
@@ -40,14 +40,14 @@ export async function getAdminAccess(): Promise<AdminAccess> {
     return {
       signedIn: true,
       canManageReports: false,
-      label: 'Signed in account is not registered as a RainSafe admin.',
+      label: 'This account does not have review access.',
     }
   }
 
   return {
     signedIn: true,
     canManageReports: true,
-    label: 'Admin review enabled.',
+    label: 'Review access enabled.',
   }
 }
 
@@ -56,7 +56,7 @@ export async function signInAdmin(credentials: AdminCredentials): Promise<AdminA
     return {
       signedIn: false,
       canManageReports: false,
-      label: 'Connect Supabase before signing in.',
+      label: 'Admin sign-in is not configured.',
     }
   }
 

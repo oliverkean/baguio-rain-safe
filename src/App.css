@@ -271,15 +271,44 @@ h2 {
   min-height: 42px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 8px;
+  padding: 8px 10px;
   color: #123d36;
   font: 800 13px/1 var(--font-ui);
   text-decoration: none;
-  background: #e2f4ee;
-  border: 1px solid #9fd1c2;
+  text-align: left;
+  background: #f8fbfa;
+  border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
+}
+
+.location-panel button {
+  justify-content: center;
+  background: #e2f4ee;
+  border-color: #9fd1c2;
+}
+
+.quick-action-primary {
+  background: #e2f4ee;
+  border-color: #9fd1c2;
+}
+
+.quick-action-icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: #1f7a8c;
+  background: #e2f4ee;
+  border-radius: 8px;
+}
+
+.quick-action-primary .quick-action-icon {
+  color: #ffffff;
+  background: #1f7a8c;
 }
 
 .action-row,
@@ -356,6 +385,7 @@ h2 {
 
 .quick-action-grid {
   grid-template-columns: 1fr;
+  gap: 8px;
 }
 
 .quick-action-message {
@@ -480,6 +510,11 @@ input {
   border: 1px solid var(--border);
   border-radius: 8px;
   outline: none;
+}
+
+select {
+  appearance: none;
+  padding-right: 38px;
 }
 
 select:focus,
@@ -957,7 +992,7 @@ input:focus {
   }
 
   .quick-action-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
 
   .form-row {
